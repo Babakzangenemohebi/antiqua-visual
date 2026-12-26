@@ -1,0 +1,15 @@
+# Gradle & Android build caches
+.gradle/
+.kotlin/
+.idea/
+build/
+app/build/
+local.properties
+*.iml
+
+# Packaged build outputs & archives (kept out of source commits; buildable via ./gradlew assembleDebug)
+*.apk
+*.aab
+*.ap_
+*.dex
+AntiquaImprint-v*.zip
