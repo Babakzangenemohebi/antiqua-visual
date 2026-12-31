@@ -263,12 +263,20 @@ class ImprintRepository private constructor(private val appContext: Context) {
     }
 
     fun getAppTheme(): ImprintAppTheme {
-        val name = prefs.getString("imprint_app_theme", ImprintAppTheme.IVORY_PAPER.name)
-        return runCatching { ImprintAppTheme.valueOf(name!!) }.getOrDefault(ImprintAppTheme.IVORY_PAPER)
+        val name = prefs.getString("imprint_app_theme_v5", ImprintAppTheme.MIDNIGHT_OBSIDIAN.name)
+        return runCatching { ImprintAppTheme.valueOf(name!!) }.getOrDefault(ImprintAppTheme.MIDNIGHT_OBSIDIAN)
     }
 
     fun setAppTheme(theme: ImprintAppTheme) {
-        prefs.edit().putString("imprint_app_theme", theme.name).apply()
+        prefs.edit().putString("imprint_app_theme_v5", theme.name).apply()
+        bumpRevision()
+    }
+
+    fun isSectionIdentityEnabled(): Boolean =
+        prefs.getBoolean("imprint_section_identity_v5", true)
+
+    fun setSectionIdentityEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("imprint_section_identity_v5", enabled).apply()
         bumpRevision()
     }
 
