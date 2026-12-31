@@ -31,6 +31,14 @@ enum class IndianSubCategory(val titleFa: String, val titleEn: String) {
     INDIAN_EPICS("حماسه‌ها و حکمت", "Epics & Parables")
 }
 
+enum class WordSubCategory(val titleFa: String, val titleEn: String) {
+    ALL_WORDS("همهٔ واژگان", "All Vocabulary"),
+    PERSIAN_SILK_ROAD("فارسی و راه ابریشم", "Persian & Silk-Road"),
+    MYTH_CLASSICAL("اساطیر و کلاسیک", "Mythic & Classical"),
+    EPONYMS_HISTORY("نام‌آوران و تاریخ", "Eponyms & History"),
+    SCIENCE_POETIC("علم، فلسفه و فاخر", "Science & Literary")
+}
+
 enum class ImprintLangMode(val label: String) {
     BILINGUAL("EN + فا"),
     ENGLISH("English"),
@@ -156,6 +164,9 @@ class ImprintRepository private constructor(private val appContext: Context) {
     val indianGods: List<ImprintLesson> by lazy {
         indianMythologyAll.filter { it.isIndianGod }
     }
+    val vocabularyAll: List<ImprintLesson> by lazy {
+        lessons.filter { it.topic == LessonTopic.ENGLISH_WORDS }
+    }
     val courses: List<VisualCourse> by lazy { buildCourses(lessons) }
 
     private fun bumpRevision() {
@@ -171,12 +182,28 @@ class ImprintRepository private constructor(private val appContext: Context) {
             poolTag == "POOL_GREEK_MYTHS" -> greekMythologyAll
             poolTag == "POOL_INDIAN_GODS" -> indianGods
             poolTag == "POOL_INDIAN_MYTHS" -> indianMythologyAll
+            poolTag == "POOL_WORDS_ALL" -> vocabularyAll
+            poolTag == "POOL_WORDS_PERSIAN" -> vocabularyAll.filter { it.subCategory == "PERSIAN_SILK_ROAD" }
+            poolTag == "POOL_WORDS_MYTH" -> vocabularyAll.filter { it.subCategory == "MYTH_CLASSICAL" }
+            poolTag == "POOL_WORDS_EPONYMS" -> vocabularyAll.filter { it.subCategory == "EPONYMS_HISTORY" }
+            poolTag == "POOL_WORDS_SCIENCE" -> vocabularyAll.filter { it.subCategory == "SCIENCE_POETIC" }
             poolTag != null -> courses.firstOrNull { it.id == poolTag }?.lessons ?: lessons
             else -> lessons
         }
         if (pool.isEmpty()) return null
         val idx = pool.indexOfFirst { it.id == currentId }
         return if (idx in 0 until pool.lastIndex) pool[idx + 1] else pool.first()
+    }
+
+    fun filterVocabulary(category: WordSubCategory, query: String): List<ImprintLesson> {
+        val base = when (category) {
+            WordSubCategory.ALL_WORDS -> vocabularyAll
+            WordSubCategory.PERSIAN_SILK_ROAD -> vocabularyAll.filter { it.subCategory == "PERSIAN_SILK_ROAD" }
+            WordSubCategory.MYTH_CLASSICAL -> vocabularyAll.filter { it.subCategory == "MYTH_CLASSICAL" }
+            WordSubCategory.EPONYMS_HISTORY -> vocabularyAll.filter { it.subCategory == "EPONYMS_HISTORY" }
+            WordSubCategory.SCIENCE_POETIC -> vocabularyAll.filter { it.subCategory == "SCIENCE_POETIC" }
+        }
+        return filterPoolByQuery(base, query)
     }
 
     fun filterPersianMythology(category: PersianSubCategory, query: String): List<ImprintLesson> {
@@ -347,19 +374,11 @@ class ImprintRepository private constructor(private val appContext: Context) {
     }
 
     private fun buildCourses(all: List<ImprintLesson>): List<VisualCourse> {
-        val persianHeritageKeywords = listOf(
-            "persian", "arabic", "sanskrit", "serendip", "pairidaeza", "shah", "bazar",
-            "karwan", "lajward", "yasamin", "kushk", "za'faran", "ispanakh", "pay-jama",
-            "pistah", "dulband", "saqirlat", "magush", "khwarizmi", "al-jabr", "qand",
-            "qirmiz", "mumiya", "tilism", "kimiya", "iksir", "samt", "sifr", "al-zahr",
-            "amir", "dar al-sina", "makhazin", "ta'rif", "divan", "shal", "sharbat", "zomorrod"
-        )
         val allWords = all.filter { it.topic == LessonTopic.ENGLISH_WORDS }
-        val easternWords = allWords.filter { w ->
-            val hay = "${w.etymologyChain} ${w.subtitle} ${w.fullStoryEn}".lowercase()
-            persianHeritageKeywords.any { hay.contains(it) }
-        }
-        val classicalWords = allWords.filter { w -> easternWords.none { it.id == w.id } }
+        val easternWords = allWords.filter { it.subCategory == "PERSIAN_SILK_ROAD" }
+        val mythicWords = allWords.filter { it.subCategory == "MYTH_CLASSICAL" }
+        val eponymWords = allWords.filter { it.subCategory == "EPONYMS_HISTORY" }
+        val sciencePoeticWords = allWords.filter { it.subCategory == "SCIENCE_POETIC" }
 
         val heroMyths = greekMythologyAll.filter { !it.isGreekGod && it.subCategory == "HEROES_EPICS" }
         val wisdomMyths = greekMythologyAll.filter { !it.isGreekGod && it.subCategory != "HEROES_EPICS" }
@@ -367,10 +386,38 @@ class ImprintRepository private constructor(private val appContext: Context) {
 
         return listOf(
             VisualCourse(
+                id = "course_eastern_words",
+                title = "Persian, Sanskrit & Silk-Road Words in English",
+                persianSubtitle = "واژگانِ انگلیسی با ریشهٔ فارسی، سانسکریت و راهِ ابریشم",
+                description = "57 illustrated etymologies: Paradise, Serendipity, Algebra, Algorithm, Checkmate, Turban & Tulip, Balcony, Peach, Khaki, Seersucker, Borax, Avatar, Mantra & Karma.",
+                lessons = easternWords
+            ),
+            VisualCourse(
+                id = "course_myth_words",
+                title = "Mythological & Classical Word Origins",
+                persianSubtitle = "واژگانِ برآمده از اساطیر و آیین‌های یونان و روم",
+                description = "43 visual stories tracing Catharsis, Hubris, Lethargy, Hypnosis, Amnesia & Amnesty, Charisma, Tantalize, Odyssey, Candidate, Salary & Rubicon.",
+                lessons = mythicWords
+            ),
+            VisualCourse(
+                id = "course_science_poetic_words",
+                title = "Science, Philosophy & Literary Vocabulary Gems",
+                persianSubtitle = "واژگانِ فاخر علمی، فلسفی و ادبی (Academic & Literary)",
+                description = "41 high-register gems: Petrichor, Ephemeral, Liminal, Palimpsest, Kaleidoscope, Placebo, Solstice & Equinox, Perspicacious, Ubiquitous, Vernacular & Quintessence.",
+                lessons = sciencePoeticWords
+            ),
+            VisualCourse(
+                id = "course_eponym_words",
+                title = "Eponyms: Historical Figures & Famous Inventions",
+                persianSubtitle = "واژگانِ نام‌آوران: شخصیت‌ها، اختراعات و رخدادهای تاریخی",
+                description = "39 human stories behind Platonic, Epicurean, Procrustean, Machiavellian, Braille, Pasteurize, Saxophone, Sandwich, Dunce, Gerrymander, Boycott & Maverick.",
+                lessons = eponymWords
+            ),
+            VisualCourse(
                 id = "course_shahnameh_epics",
                 title = "Ferdowsi's Shahnameh & Ancient Iranian Chronicles",
                 persianSubtitle = "شاهنامهٔ فردوسی، پهلوانان و تاریخِ ایران باستان",
-                description = "Visual chapters of Ferdowsi, Jamshid, Kaveh, Arash, Zal & Simurgh, Rostam & Sohrab, Siavash, Gordafarid, Cyrus, Persepolis, Bozorgmehr, Barbad, and Gondishapur.",
+                description = "Visual chapters of Ferdowsi, Jamshid, Kaveh, Arash, Zal & Simurgh, Tahmineh, Rostam & Sohrab, Siavash, Cyrus, Persepolis, Behistun, Pasargadae & Zurkhaneh.",
                 lessons = shahnamehEpics
             ),
             VisualCourse(
@@ -391,35 +438,21 @@ class ImprintRepository private constructor(private val appContext: Context) {
                 id = "course_indian_gods",
                 title = "Indian Gods of Vedas & Trimurti",
                 persianSubtitle = "خدایان هند باستان، تریمورتی و ایزدان ودایی",
-                description = "Visual profiles of Shiva, Vishnu, Brahma, Saraswati, Ganesha, Lakshmi, Durga, Indra, Agni, Surya, Varuna-Mitra, and Yama.",
+                description = "20 visual profiles of Shiva, Vishnu, Brahma, Saraswati, Ganesha, Lakshmi, Durga, Kali, Kubera, Indra, Agni, Surya, Varuna-Mitra & Yama.",
                 lessons = indianGods
             ),
             VisualCourse(
                 id = "course_indian_epics",
                 title = "Indian Epics: Mahabharata, Ramayana & Panchatantra",
-                persianSubtitle = "حماسه‌ها، اوپانیشادها و حکمتِ هند باستان",
-                description = "Churning the Ocean of Milk, Savitri & Yama, Nachiketa's Chariot, Borzuya's quest for Kalila wa Dimna, and the Blind Sages & the Elephant.",
+                persianSubtitle = "حماسه‌ها، بهگود گیتا، اوپانیشادها و حکمتِ هند باستان",
+                description = "Bhagavad Gita's Chariot, Draupadi's Riddle, Sita & the Golden Deer, Vikram & Vetala, Samudra Manthan, Savitri, Nachiketa & Kalila wa Dimna.",
                 lessons = indEpicsList
-            ),
-            VisualCourse(
-                id = "course_eastern_words",
-                title = "Persian & Silk-Road Words in English",
-                persianSubtitle = "واژگانِ انگلیسی با ریشهٔ فارسی و راهِ ابریشم",
-                description = "Trace everyday English words back to Persian gardens, mathematics, chessboards, astronomy, and bazaars.",
-                lessons = easternWords
-            ),
-            VisualCourse(
-                id = "course_classical_words",
-                title = "Classical & Scientific Word Origins",
-                persianSubtitle = "کالبدشکافیِ تصویریِ واژگانِ شگفت‌انگیز انگلیسی",
-                description = "Step-by-step visual etymologies revealing Roman rituals, Greek theatres, and scientific breakthroughs.",
-                lessons = classicalWords
             ),
             VisualCourse(
                 id = "course_epic_odysseys",
                 title = "Epic Voyages, Heroes & Labours",
                 persianSubtitle = "سفرهای حماسی و پهلوانانِ اساطیر یونان",
-                description = "Visual chapters through Homer's Iliad and Odyssey, Heracles's labours, and heroic quests.",
+                description = "Visual chapters through Homer's Iliad and Odyssey, Laocoön at Troy, Alexander & Bucephalus, Heracles's labours & heroic quests.",
                 lessons = heroMyths
             ),
             VisualCourse(

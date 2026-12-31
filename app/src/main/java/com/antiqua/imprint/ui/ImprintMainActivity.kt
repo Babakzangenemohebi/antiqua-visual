@@ -127,7 +127,7 @@ fun AntiquaImprintApp(
     var activeLesson by remember { mutableStateOf<ImprintLesson?>(null) }
     var lastLessonSnapshot by remember { mutableStateOf<ImprintLesson?>(null) }
     var activePoolTag by remember { mutableStateOf<String?>(null) }
-    var expandedCourseId by remember { mutableStateOf<String?>("course_shahnameh_epics") }
+    var expandedCourseId by remember { mutableStateOf<String?>("course_eastern_words") }
 
     if (activeLesson != null) lastLessonSnapshot = activeLesson
 
@@ -138,11 +138,11 @@ fun AntiquaImprintApp(
     val sectionIdentityOn = remember(revision) { repo.isSectionIdentityEnabled() }
 
     val basePalette = remember(currentTheme) { ImprintPalette.forTheme(currentTheme) }
-    val activeIdentity = remember(sectionIdentityOn, activeLesson, showThemesOverlay, selectedTab) {
+    val activeIdentity = remember(sectionIdentityOn, activeLesson, showThemesOverlay, selectedTab, librarySubMode) {
         when {
             !sectionIdentityOn -> null
             activeLesson != null -> SectionIdentity.forTopic(activeLesson!!.topic)
-            showThemesOverlay -> null
+            showThemesOverlay || (selectedTab == 4 && librarySubMode == 2) -> null
             else -> SectionIdentity.forTab(selectedTab)
         }
     }
@@ -468,7 +468,7 @@ private fun WordsAndCoursesHubTab(
                 revision = revision,
                 completedIds = completedIds,
                 savedIds = savedIds,
-                onStartLesson = { lesson -> onStartLesson(lesson, null) }
+                onStartLesson = { lesson, pool -> onStartLesson(lesson, pool) }
             )
         }
     }
@@ -480,71 +480,318 @@ private fun VisualLibraryTab(
     revision: Long,
     completedIds: Set<String>,
     savedIds: Set<String>,
-    onStartLesson: (ImprintLesson) -> Unit
+    onStartLesson: (ImprintLesson, String?) -> Unit
 ) {
+    val pal = LocalImprintPalette.current
     var query by remember { mutableStateOf("") }
     var filterSlot by remember { mutableIntStateOf(0) }
+    var posterMode by remember { mutableStateOf(false) }
 
-    val wordCount = remember { repo.lessons.count { it.topic == LessonTopic.ENGLISH_WORDS } }
-    val persianCount = repo.persianMythologyAll.size
-    val greekCount = repo.greekMythologyAll.size
-    val indianCount = repo.indianMythologyAll.size
-
-    val filters = listOf(
-        1 to "واژگان (${toPersianDigits(wordCount)})",
-        0 to "همه (${toPersianDigits(repo.lessons.size)})",
-        2 to "ایران (${toPersianDigits(persianCount)})",
-        3 to "یونان (${toPersianDigits(greekCount)})",
-        4 to "هند (${toPersianDigits(indianCount)})",
-        5 to "ذخیره (${toPersianDigits(savedIds.size)})",
-        6 to "خوانده (${toPersianDigits(completedIds.size)})"
-    )
-    val filterIdx = filters[filterSlot].first
-
-    val filtered = remember(query, filterIdx, revision) {
-        repo.searchLessons(
-            query = query,
-            topicFilter = when (filterIdx) {
-                1 -> LessonTopic.ENGLISH_WORDS
-                2 -> LessonTopic.PERSIAN_MYTHOLOGY
-                3 -> LessonTopic.GREEK_MYTHOLOGY
-                4 -> LessonTopic.INDIAN_MYTHOLOGY
-                else -> null
-            },
-            onlySaved = filterIdx == 5,
-            onlyCompleted = filterIdx == 6
-        )
+    val vocabAll = repo.vocabularyAll
+    val wordCount = vocabAll.size
+    val persianWordsCount = remember(wordCount) { vocabAll.count { it.subCategory == "PERSIAN_SILK_ROAD" } }
+    val mythWordsCount = remember(wordCount) { vocabAll.count { it.subCategory == "MYTH_CLASSICAL" } }
+    val scienceWordsCount = remember(wordCount) { vocabAll.count { it.subCategory == "SCIENCE_POETIC" } }
+    val eponymWordsCount = remember(wordCount) { vocabAll.count { it.subCategory == "EPONYMS_HISTORY" } }
+    val doneWords = remember(completedIds, wordCount) { vocabAll.count { it.id in completedIds } }
+    val wordProgress = if (wordCount > 0) doneWords.toFloat() / wordCount.toFloat() else 0f
+    val wordPct = (wordProgress * 100).toInt()
+    val heroWord = remember(completedIds, wordCount) {
+        vocabAll.firstOrNull { it.id !in completedIds } ?: vocabAll.first()
     }
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        GlassSearchField(
-            query = query,
-            onQuery = { query = it },
-            hint = "جستجو در ${toPersianDigits(repo.lessons.size)} درس به فارسی یا انگلیسی..."
-        )
-        Spacer(Modifier.height(10.dp))
-        SegmentedPills(
-            options = filters.map { it.second },
-            selected = filterSlot,
-            onSelect = { filterSlot = it }
-        )
-        Spacer(Modifier.height(10.dp))
+    val filters = listOf(
+        "WORDS_ALL" to "همهٔ واژگان (${toPersianDigits(wordCount)})",
+        "PERSIAN_SILK_ROAD" to "فارسی و راه ابریشم (${toPersianDigits(persianWordsCount)})",
+        "MYTH_CLASSICAL" to "اساطیر و کلاسیک (${toPersianDigits(mythWordsCount)})",
+        "SCIENCE_POETIC" to "علم و واژگان فاخر (${toPersianDigits(scienceWordsCount)})",
+        "EPONYMS_HISTORY" to "نام‌آوران و تاریخ (${toPersianDigits(eponymWordsCount)})",
+        "SAVED" to "ذخیره (${toPersianDigits(savedIds.size)})",
+        "DONE" to "آموخته (${toPersianDigits(completedIds.size)})",
+        "CATALOG_ALL" to "کل کاتالوگ (${toPersianDigits(repo.lessons.size)})"
+    )
+    val filterKey = filters[filterSlot].first
+
+    val poolTag = when (filterKey) {
+        "PERSIAN_SILK_ROAD" -> "POOL_WORDS_PERSIAN"
+        "MYTH_CLASSICAL" -> "POOL_WORDS_MYTH"
+        "SCIENCE_POETIC" -> "POOL_WORDS_SCIENCE"
+        "EPONYMS_HISTORY" -> "POOL_WORDS_EPONYMS"
+        "WORDS_ALL" -> "POOL_WORDS_ALL"
+        else -> null
+    }
+
+    val filtered = remember(query, filterKey, revision) {
+        val base = when (filterKey) {
+            "WORDS_ALL" -> vocabAll
+            "PERSIAN_SILK_ROAD", "MYTH_CLASSICAL", "SCIENCE_POETIC", "EPONYMS_HISTORY" ->
+                vocabAll.filter { it.subCategory == filterKey }
+            "SAVED" -> repo.lessons.filter { it.id in savedIds }
+            "DONE" -> repo.lessons.filter { it.id in completedIds }
+            else -> repo.lessons
+        }
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) base else base.filter { item ->
+            item.title.lowercase().contains(q) ||
+                item.subtitle.lowercase().contains(q) ||
+                item.persianTitle.lowercase().contains(q) ||
+                item.persianShortMeaning.lowercase().contains(q) ||
+                item.deityDomain.lowercase().contains(q) ||
+                item.deityDomainFa.lowercase().contains(q) ||
+                item.etymologyChain.lowercase().contains(q)
+        }
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (query.isBlank()) {
+            item {
+                SectionHeroHeader(
+                    titleFa = "گنجینهٔ ریشهٔ واژگان",
+                    titleEn = "${wordCount} Illustrated Word Origins",
+                    subtitleFa = "ریشه‌شناسیِ تصویریِ واژگانِ انگلیسی از فارسی و راه ابریشم تا اساطیر یونان، تاریخ و دانش",
+                    icon = { tint -> ImprintQuillIcon(tint = tint, size = 24.dp) }
+                )
+            }
+            item {
+                ContinueHeroCard(
+                    lesson = heroWord,
+                    progress = wordProgress.coerceAtLeast(0.05f),
+                    progressLabel = "${toPersianDigits(wordPct)}٪",
+                    caption = "واژهٔ بعدی · ${toPersianDigits(doneWords)} از ${toPersianDigits(wordCount)}",
+                    onClick = { onStartLesson(heroWord, "POOL_WORDS_ALL") }
+                )
+            }
+        }
+
+        item {
+            GlassSearchField(
+                query = query,
+                onQuery = { query = it },
+                hint = "جستجوی واژه، تلفظ، معنی فارسی یا ریشهٔ تاریخی..."
+            )
+        }
+
+        item {
+            SegmentedPills(
+                options = filters.map { it.second },
+                selected = filterSlot,
+                onSelect = { filterSlot = it }
+            )
+        }
+
+        item {
+            Rtl {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${toPersianDigits(filtered.size)} عنوان در این بخش",
+                        color = pal.mutedInk,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Surface(
+                        color = pal.primaryInk.copy(alpha = 0.08f),
+                        shape = RoundedCornerShape(50),
+                        border = BorderStroke(1.dp, pal.accentGold.copy(alpha = 0.35f)),
+                        modifier = Modifier.clickable { posterMode = !posterMode }
+                    ) {
+                        Text(
+                            text = if (posterMode) "نمای کارت واژه‌نامه" else "نمای پوستری ۲ ستونه",
+                            color = pal.accentGold,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
 
         if (filtered.isEmpty()) {
-            EmptyResultsCard(query = query, onClear = { query = "" })
+            item { EmptyResultsCard(query = query, onClear = { query = "" }) }
+        } else if (posterMode) {
+            items(filtered.chunked(2), key = { "p_${it.first().id}" }) { pair ->
+                Rtl {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        val first = pair[0]
+                        PosterLessonCard(
+                            lesson = first,
+                            isCompleted = first.id in completedIds,
+                            isSaved = first.id in savedIds,
+                            onToggleBookmark = { repo.toggleBookmark(first.id) },
+                            onClick = { onStartLesson(first, poolTag) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (pair.size > 1) {
+                            val second = pair[1]
+                            PosterLessonCard(
+                                lesson = second,
+                                isCompleted = second.id in completedIds,
+                                isSaved = second.id in savedIds,
+                                onToggleBookmark = { repo.toggleBookmark(second.id) },
+                                onClick = { onStartLesson(second, poolTag) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
         } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 104.dp)
-            ) {
-                items(filtered, key = { it.id }) { item ->
+            items(filtered, key = { it.id }) { item ->
+                if (item.topic == LessonTopic.ENGLISH_WORDS) {
+                    WordLexiconCard(
+                        word = item,
+                        isCompleted = item.id in completedIds,
+                        isSaved = item.id in savedIds,
+                        onToggleBookmark = { repo.toggleBookmark(item.id) },
+                        onClick = { onStartLesson(item, poolTag) }
+                    )
+                } else {
                     ImprintLessonRowCard(
                         lesson = item,
                         isCompleted = item.id in completedIds,
                         isSaved = item.id in savedIds,
                         onToggleBookmark = { repo.toggleBookmark(item.id) },
-                        onClick = { onStartLesson(item) }
+                        onClick = { onStartLesson(item, poolTag) }
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WordLexiconCard(
+    word: ImprintLesson,
+    isCompleted: Boolean,
+    isSaved: Boolean,
+    onToggleBookmark: () -> Unit,
+    onClick: () -> Unit
+) {
+    val pal = LocalImprintPalette.current
+    val badgeFa = when (word.subCategory) {
+        "PERSIAN_SILK_ROAD" -> "فارسی و راه ابریشم"
+        "MYTH_CLASSICAL" -> "ریشهٔ اساطیری و کلاسیک"
+        "EPONYMS_HISTORY" -> "نام‌آوران و تاریخ"
+        else -> "علم، فلسفه و واژگان فاخر"
+    }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = pal.cardSurface),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.1.dp, if (isCompleted) pal.emerald.copy(alpha = 0.6f) else pal.accentGold.copy(alpha = 0.26f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Rtl {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 86.dp, height = 78.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(pal.sunkenTint)
+                            .border(1.dp, pal.accentGold.copy(alpha = 0.40f), RoundedCornerShape(16.dp))
+                    ) {
+                        ImprintPlateImage(
+                            drawableName = word.drawableName,
+                            contentDescription = word.title,
+                            thumbnail = true,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (isCompleted) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(5.dp)
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(pal.emerald)
+                            ) {
+                                Icon(Icons.Default.Check, "Completed", tint = Color.White, modifier = Modifier.size(13.dp))
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.width(12.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Surface(
+                            color = pal.accentGold.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = badgeFa,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = pal.accentGold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = word.title,
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            color = pal.primaryInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = word.subtitle,
+                            fontSize = 11.sp,
+                            color = pal.mutedInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    IconButton(onClick = onToggleBookmark, modifier = Modifier.size(36.dp)) {
+                        ImprintRibbonIcon(
+                            tint = if (isSaved) pal.accentGold else pal.mutedInk,
+                            filled = isSaved,
+                            size = 17.dp
+                        )
+                    }
+                }
+            }
+
+            Rtl {
+                Surface(
+                    color = pal.paperBg.copy(alpha = 0.50f),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp)) {
+                        Text(
+                            text = word.persianTitle,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = pal.accentGold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = word.persianShortMeaning,
+                            fontSize = 12.sp,
+                            lineHeight = 20.sp,
+                            color = pal.primaryInk.copy(alpha = 0.88f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

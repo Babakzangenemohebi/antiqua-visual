@@ -88,6 +88,12 @@ enum class SectionIdentity(
         accent = Color(0xFFFFAE45), gold = Color(0xFFF6C35A),
         ink = Color(0xFFFFF3E3), muted = Color(0xFFE5C0A6),
         card = Color(0xFF55191E), sunken = Color(0xFF6E2629)
+    ),
+    WORDS(
+        gradTop = Color(0xFF3A2416), gradBottom = Color(0xFF170E08),
+        accent = Color(0xFFF0C36A), gold = Color(0xFFF0C36A),
+        ink = Color(0xFFFBF2E4), muted = Color(0xFFCBB69B),
+        card = Color(0xFF2B1B11), sunken = Color(0xFF422A1B)
     );
 
     fun palette(base: ImprintPalette): ImprintPalette {
@@ -101,7 +107,7 @@ enum class SectionIdentity(
             mutedInk = muted,
             accentGold = gold,
             accentGoldSoft = lerp(card, gold, 0.20f),
-            crimson = if (this == IRAN) gold else Color(0xFFFF9184),
+            crimson = if (this == IRAN || this == WORDS) gold else Color(0xFFFF9184),
             aegean = if (this == GREECE) accent else Color(0xFF8FD3CC),
             aegeanSoft = if (this == GREECE) soft else lerp(card, Color(0xFF8FD3CC), 0.18f),
             emerald = if (this == INDIA) accent else Color(0xFF74D6A4),
@@ -116,14 +122,15 @@ enum class SectionIdentity(
             1 -> IRAN
             2 -> GREECE
             3 -> INDIA
+            4 -> WORDS
             else -> null
         }
 
-        fun forTopic(topic: LessonTopic): SectionIdentity? = when (topic) {
+        fun forTopic(topic: LessonTopic): SectionIdentity = when (topic) {
             LessonTopic.PERSIAN_MYTHOLOGY -> IRAN
             LessonTopic.GREEK_MYTHOLOGY -> GREECE
             LessonTopic.INDIAN_MYTHOLOGY -> INDIA
-            LessonTopic.ENGLISH_WORDS -> null
+            LessonTopic.ENGLISH_WORDS -> WORDS
         }
     }
 }
@@ -175,6 +182,7 @@ fun Modifier.sectionOrnament(id: SectionIdentity?, color: Color): Modifier = dra
             drawMeanderBand(color.copy(alpha = 0.05f), y = size.height * 0.55f)
         }
         SectionIdentity.INDIA -> drawMandala(color.copy(alpha = 0.09f))
+        SectionIdentity.WORDS -> drawAstrolabeFolio(color.copy(alpha = 0.08f))
         null -> Unit
     }
 }
@@ -241,12 +249,29 @@ private fun DrawScope.drawMandala(c: Color) {
         rotate(360f / petals * k, pivot = center) {
             val p = Path().apply {
                 moveTo(center.x, center.y - rr * 0.35f)
-                quadraticBezierTo(center.x + rr * 0.16f, center.y - rr * 0.7f, center.x, center.y - rr)
-                quadraticBezierTo(center.x - rr * 0.16f, center.y - rr * 0.7f, center.x, center.y - rr * 0.35f)
+                quadraticTo(center.x + rr * 0.16f, center.y - rr * 0.7f, center.x, center.y - rr)
+                quadraticTo(center.x - rr * 0.16f, center.y - rr * 0.7f, center.x, center.y - rr * 0.35f)
             }
             drawPath(p, c, style = Stroke(width = sw))
         }
     }
     val c2 = Offset(size.width * 0.04f, size.height * 0.62f)
     for (i in 1..4) drawCircle(c.copy(alpha = c.alpha * 0.7f), radius = 30f * density * i, center = c2, style = Stroke(width = sw))
+}
+
+private fun DrawScope.drawAstrolabeFolio(c: Color) {
+    val sw = 1.1f * density
+    val center = Offset(size.width * 0.88f, 108f * density)
+    for (r in listOf(38f, 72f, 106f, 140f)) {
+        drawCircle(c, radius = r * density, center = center, style = Stroke(width = sw))
+    }
+    for (k in 0 until 12) {
+        rotate(30f * k, pivot = center) {
+            drawLine(c, Offset(center.x, center.y - 38f * density), Offset(center.x, center.y - 140f * density), strokeWidth = sw)
+        }
+    }
+    // Subtle manuscript margin ruling
+    val margin = 14f * density
+    drawLine(c.copy(alpha = c.alpha * 0.6f), Offset(margin, 0f), Offset(margin, size.height), strokeWidth = sw)
+    drawLine(c.copy(alpha = c.alpha * 0.6f), Offset(size.width - margin, 0f), Offset(size.width - margin, size.height), strokeWidth = sw)
 }

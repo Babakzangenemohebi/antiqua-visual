@@ -463,6 +463,19 @@ fun TodayVisualStreamTab(
 
         item {
             PantheonPosterStrip(
+                titleFa = "گنجینهٔ ریشهٔ واژگان · فارسی، اساطیر و دانش",
+                actionFa = "همه (${toPersianDigits(wordsTotal)}) ←",
+                accentColor = SectionIdentity.WORDS.accent,
+                lessons = repo.vocabularyAll.take(16),
+                completedIds = completedIds,
+                savedIds = savedIds,
+                onOpenSection = onOpenWordsLibrary,
+                onSelect = { onStartLesson(it, "POOL_WORDS_ALL") }
+            )
+        }
+
+        item {
+            PantheonPosterStrip(
                 titleFa = "خدایان و اساطیر هند",
                 actionFa = "همه (${toPersianDigits(indianTotal)}) ←",
                 accentColor = SectionIdentity.INDIA.accent,
